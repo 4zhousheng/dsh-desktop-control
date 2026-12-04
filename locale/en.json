@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Desktop Computer Use",
+    "description": "See the user's Windows desktop and operate apps directly: full-screen screenshots, coordinate clicks, drags, scrolling, typing, and key chords. Terminals are operable; password managers, security settings, and the agent's own UI are refused at runtime.",
+    "detail": "docs/DETAIL.md"
+  }
+}

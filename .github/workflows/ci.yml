@@ -1,0 +1,44 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: JavaScript syntax
+        run: node --check index.js
+
+      - name: Plugin metadata
+        shell: pwsh
+        run: |
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          if ($pkg.name -ne 'dsh-desktop-control') { throw "unexpected package name: $($pkg.name)" }
+          if ($pkg.private -eq $true) { throw 'package must not be private' }
+          if ($pkg.license -ne 'MIT') { throw "unexpected license: $($pkg.license)" }
+          foreach ($f in @('LICENSE','NOTICE','README.md','SECURITY.md','CHANGELOG.md','overlay.ps1','resize.ps1','cordis.patch.yml','icon.svg')) {
+            if (-not (Test-Path $f)) { throw "missing required file: $f" }
+          }
+          if (-not (Test-Path 'docs/DETAIL.md')) { throw 'missing docs/DETAIL.md' }
+          'metadata ok'
+
+      - name: PowerShell syntax
+        shell: powershell
+        run: ./tools/check-ps.ps1
+
+      - name: No stray machine paths
+        shell: pwsh
+        run: |
+          $bad = Select-String -Path *.js,*.ps1,*.yml,*.json,docs/*.md -Pattern 'C:\\Users\\[A-Za-z]' -ErrorAction SilentlyContinue
+          if ($bad) { $bad | ForEach-Object { Write-Host $_ }; throw 'absolute user path found in tracked sources' }
+          'clean'

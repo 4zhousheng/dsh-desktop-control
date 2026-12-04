@@ -1,0 +1,65 @@
+dsh-desktop-control
+===================
+
+Copyright (c) 2026 zhousheng
+
+This project is licensed under the MIT License (see LICENSE).
+
+
+External runtime dependency (NOT included)
+------------------------------------------
+
+This plugin does NOT bundle, link against, or redistribute any OpenAI software.
+It invokes, as an external local process, the native helper that ships with the
+OpenAI Codex desktop application:
+
+    %LOCALAPPDATA%\OpenAI\Codex\runtimes\cua_node\...
+    ...\node_modules\@oai\sky\bin\windows\swift\x64\codex-computer-use-swift.exe
+
+That helper and the surrounding runtime are the proprietary property of OpenAI
+and remain governed entirely by OpenAI's own terms. Users must obtain and
+license them separately by installing Codex. Nothing in this repository grants
+any right to those binaries, and removing this project does not remove them.
+
+The plugin stops working when that runtime is absent. It fails with an explicit
+error rather than shipping a substitute.
+
+
+Interoperability statement
+--------------------------
+
+The tool surface and the on-the-wire protocol implemented here were derived from
+the publicly observable behaviour of OpenAI's "Computer Use" feature, for the
+purpose of interoperability with a user's own local installation.
+
+No OpenAI source code, documentation text, prompt text, image asset, font, or
+binary is included in this repository. Any resemblance in behaviour is the
+result of independent implementation.
+
+
+Trademarks
+----------
+
+"OpenAI", "ChatGPT" and "Codex" are trademarks of OpenAI. This project is an
+independent work. It is not affiliated with, endorsed by, sponsored by, or
+supported by OpenAI. The package name `dsh-desktop-control` is deliberately
+distinct from OpenAI's product names.
+
+
+Visual design note
+------------------
+
+The shard pointer rendered by `overlay.ps1` is an original vector drawing
+produced for this project. Its shape was designed by studying the appearance of
+the pointer used by Codex's Computer Use feature at screen size, in the same way
+that the shape of a system cursor theme is studied. No image asset was copied,
+traced, or extracted; the geometry is generated procedurally from measured
+proportions and is re-derived in this repository as source code.
+
+
+Third-party components
+----------------------
+
+None are vendored. The plugin imports only Node.js built-in modules and uses
+only Windows components shipped with the operating system (PowerShell 5.1,
+User32, GDI+).

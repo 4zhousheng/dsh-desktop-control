@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Desktop Computer Use">
+  <defs>
+    <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1B3A6B"/>
+      <stop offset="0.55" stop-color="#2563EB"/>
+      <stop offset="1" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="cursor" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#DCE8FF"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#7DD3FC" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#7DD3FC" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="#0B1220"/>
+  <circle cx="196" cy="62" r="52" fill="url(#glow)"/>
+  <rect x="34" y="52" width="188" height="128" rx="16" fill="url(#screen)"/>
+  <rect x="46" y="64" width="164" height="104" rx="8" fill="#0B1220" fill-opacity="0.55"/>
+  <path d="M46 96h164M46 128h164M46 160h164" stroke="#7DD3FC" stroke-opacity="0.28" stroke-width="2"/>
+  <path d="M92 96h56M92 128h84M92 160h40" stroke="#BAE6FD" stroke-opacity="0.55" stroke-width="5" stroke-linecap="round"/>
+  <rect x="108" y="188" width="40" height="10" rx="5" fill="#93C5FD"/>
+  <rect x="84" y="198" width="88" height="12" rx="6" fill="#1E3A8A"/>
+  <path d="M150 128l52 22-21 7 12 24-13 6-12-24-13 15z" fill="url(#cursor)" stroke="#0B1220" stroke-width="4" stroke-linejoin="round"/>
+  <circle cx="150" cy="150" r="30" fill="none" stroke="#7DD3FC" stroke-opacity="0.5" stroke-width="4"/>
+  <circle cx="150" cy="150" r="42" fill="none" stroke="#7DD3FC" stroke-opacity="0.22" stroke-width="3"/>
+</svg>

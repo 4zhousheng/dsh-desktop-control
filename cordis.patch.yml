@@ -1,0 +1,14 @@
+- insert:
+    - id: computer-use
+      name: 'dsh-desktop-control'
+      config:
+        runtimeRoot: ''
+        helperPath: ''
+        timeoutMs: 0
+        foregroundGuard: true
+        overlay: true
+        dimMode: edge
+        cursorFx: true
+        captureWidth: 1280
+        grid: false
+        blockedProcesses: ''

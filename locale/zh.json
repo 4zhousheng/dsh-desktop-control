@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "桌面 Computer Use",
+    "description": "让你直接看用户的 Windows 桌面并操作应用：整屏截图、坐标点击、拖拽、滚动、键入与组合键。终端可操作；密码管理器、安全设置与 Agent 自身界面在运行时被拒绝。",
+    "detail": "docs/DETAIL.md"
+  }
+}

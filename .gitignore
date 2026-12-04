@@ -1,0 +1,14 @@
+node_modules/
+npm-debug.log*
+*.log
+
+# runtime artefacts
+*.state
+*.tmp
+out/
+dist/
+
+# local scratch
+.cua-probe/
+**/.DS_Store
+Thumbs.db

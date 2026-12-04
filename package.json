@@ -1,0 +1,66 @@
+{
+  "name": "dsh-desktop-control",
+  "version": "0.1.0",
+  "description": "Windows desktop control for DeepSeek Harness: full-screen capture, coordinate clicks, drags, scrolling, typing and key chords, with an on-screen activity overlay.",
+  "license": "MIT",
+  "author": "zhousheng",
+  "private": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "os": [
+    "win32"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "computer-use",
+    "desktop-control",
+    "windows",
+    "automation",
+    "screenshot",
+    "accessibility"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zhousheng/dsh-desktop-control.git"
+  },
+  "bugs": {
+    "url": "https://github.com/zhousheng/dsh-desktop-control/issues"
+  },
+  "homepage": "https://github.com/zhousheng/dsh-desktop-control#readme",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "overlay.ps1",
+    "resize.ps1",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "tools",
+    "icon.svg",
+    "NOTICE",
+    "SECURITY.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "check:js": "node --check index.js",
+    "check:ps": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-ps.ps1",
+    "check": "npm run check:js && npm run check:ps",
+    "verify": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
