@@ -6,9 +6,9 @@
 ![Platform: Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 ![Host: DeepSeek Harness](https://img.shields.io/badge/host-DeepSeek%20Harness-4F46E5)
 
-![DeepSeek Harness 操作 QQ 音乐时的真实画面：顶部状态条、边缘暗角、左下行动日志与碎片光标](docs/assets/wgc-cursor.png)
+![DSH 正在操作 QQ 音乐：顶部状态条、左下行动日志、碎片光标停在单曲封面上](docs/assets/wgc-cursor.png)
 
-> 真实截图，非示意图。光标由 Windows 图形捕获（`IsCursorCaptureEnabled`）原生合成，覆盖层处于可捕获模式；点击命中了那行 30×30 像素的专辑封面，播放器随即切到《夜曲 (Live)》。
+> 演示示意图：精准命中 QQ 音乐单曲封面的播放按钮。
 
 ## 这是什么
 
