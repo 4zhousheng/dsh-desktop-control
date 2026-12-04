@@ -1,172 +1,134 @@
 # dsh-desktop-control
 
-让 DeepSeek Harness 真的会用你的 Windows 电脑。
+为 Windows 系统开发的 DeepSeek Harness Computer Use 插件，基于 Codex 的 Computer Use 开发。
 
-![MIT](https://img.shields.io/badge/license-MIT-blue)
-![Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
-![DSH](https://img.shields.io/badge/for-DeepSeek%20Harness-4F46E5)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+![Platform: Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
+![Host: DeepSeek Harness](https://img.shields.io/badge/host-DeepSeek%20Harness-4F46E5)
 
-![覆盖层布局示意](docs/overlay-preview.svg)
-
----
+![覆盖层布局示意：顶部状态条、边缘压暗、左下角行动日志与碎片光标](docs/overlay-preview.svg)
 
 ## 这是什么
 
-一个 DeepSeek Harness 插件。装上之后，Harness 里的 Agent 不再只能读文件、跑命令——它能看到你的整个桌面，并像人一样操作它：截图、点按钮、拖滑块、滚页面、敲键盘。
+`dsh-desktop-control` 是为 Windows 桌面环境开发的 DeepSeek Harness（DSH）插件，基于 OpenAI Codex 的 Computer Use 运行机制与交互模型实现。
 
-它不是在模拟浏览器，也不是在调用某个 App 的私有接口。**它就是握着你的鼠标**。所以它同时给了你一层看得见的东西：顶部一条状态条、屏幕四周一层很淡的压暗、左下角一个滚动播报动作的日志，以及一枚只在这段时间里出现的蓝色碎片光标。
+它把 Windows 虚拟桌面注册为标准工具集，让 Agent 能够截取全屏画面、按截图坐标执行鼠标点击/移动/拖拽/滚动，以及向当前焦点窗口输入文本或按键组合；同时在操作期间拉起独立的点击穿透覆盖层（顶部状态条、边缘压暗、左下角行动日志、系统箭头与链接手型替换为碎片光标），并在结束或退出时自动恢复原状。
 
-## 为什么不用浏览器自动化
+## 环境要求
 
-浏览器工具只能动网页。可你真正要它干的活经常在网页之外：
+安装前请确认本机满足以下条件：
 
-- 打开你现在开着的那个 IDE，把这段代码跑起来
-- 在文件管理器里把一堆截图按日期归类
-- 在只有 Windows 客户端的桌面软件里改一个设置
-- 在原生弹窗里点掉那个"确定"
+- **操作系统**：Windows 10 / 11（x64）
+- **宿主程序**：DeepSeek Harness（提供 `tools`、`attachments`、`systemPrompt` 服务）
+- **Node.js**：`>= 20`
+- **PowerShell**：5.1（Windows 自带）
+- **原生运行时**：本机已安装 **OpenAI Codex 桌面版**（插件会自动发现 `%LOCALAPPDATA%\OpenAI\Codex\runtimes\cua_node` 下的最新版本，或通过配置显式指定路径）
 
-这些没有 DOM，没有选择器，没有 API。有的是像素和鼠标。
+> 本仓库不包含也不分发 Codex 的原生二进制程序；若本机未安装 Codex 桌面版，插件会在调用时明确报错并提示缺失的运行时路径。
 
-## 你能让它做什么
+## 安装与启用
 
+1. 在 DSH 的 profile `package.json` 中以 `link:` 方式引入本仓库目录，并加入 `bundles`：
+
+```json
+{
+  "dsh": {
+    "profile": {
+      "bundles": [
+        "dsh-desktop-control"
+      ]
+    }
+  },
+  "dependencies": {
+    "dsh-desktop-control": "link:C:/path/to/computer-use-dsh"
+  }
+}
 ```
-帮我把现在这个页面里的表格复制到 Excel 里，第二列按日期排序。
-```
 
-```
-打开记事本，把刚才我们讨论的那三条待办整理成清单，保存到桌面。
-```
-
-```
-我不记得那个设置在哪了，你帮我在设置里翻一下，把"自动更新"关掉。
-```
-
-Agent 会先截图看清桌面，再按坐标操作，每一步都会重新截图确认结果——和一个人第一次用某台电脑时的做法一样。
-
-## 三个细节
-
-**它看得见，但碰不到你。** 覆盖层窗口是点击穿透的，永远不抢焦点，也不会被它自己截进图里。模型看到的始终是干净桌面，你看到的是"它正在干活"。
-
-**光标只在操作期间变。** 系统箭头和链接手型会换成一颗蓝色碎片晶体，带双层辉光；操作结束六秒后自动还原，不写注册表，不留痕迹。
-
-**危险的地方它不去。** 密码管理器、安全中心、登录与锁屏、UAC 提权框、以及 Agent 自己的界面，输入会被直接拒绝。Windows 键同样禁用。
-
-## 要求
-
-| 项 | 要求 |
-|---|---|
-| 系统 | Windows 10 / 11（x64） |
-| 宿主 | DeepSeek Harness |
-| Node | ≥ 20 |
-| 运行时 | **已安装 OpenAI Codex 桌面版** |
-
-> **关于那个运行时。** 截图和输入的底层能力来自 Codex 桌面版自带的原生辅助程序，本仓库不分发它、不修改它。所以：没装 Codex，这个插件跑不起来，会明确告诉你缺什么。
->
-> 这是现状，不是设计喜好——把这段能力从零写一遍是另一个量级的工程。详见 [NOTICE](NOTICE)。
-
-## 安装
-
-```powershell
-# 1. 把本仓库放到任意目录，然后在 profile 里 link 它
-#    （在 DSH 的 profile package.json 里）
-"dsh-desktop-control": "link:C:/path/to/computer-use-dsh"
-```
+2. 在 `cordis.patch.yml` 中启用并配置插件：
 
 ```yaml
-# 2. 在 cordis.patch.yml 里启用
 - insert:
     - id: computer-use
       name: 'dsh-desktop-control'
       config:
         overlay: true
+        dimMode: edge
         cursorFx: true
+        captureWidth: 1280
 ```
 
+3. 运行语法检查与光标替换验收脚本：
+
 ```powershell
-# 3. 自检
 npm run check
-npm run verify   # 光标替换的三态判据
+npm run verify
 ```
+
+`npm run check` 会输出 4 个 `.ps1` 文件的语法校验结果（`failures: 0`）；`npm run verify` 会校验嵌入 C# 编译、碎片渲染、系统箭头与链接手型替换及自动还原（`all checks passed`）。
+
+## 提供的工具
+
+| 工具名 | 用途 | 说明 |
+|---|---|---|
+| `computer_use_screenshot` | 截取全屏 | 按 `captureWidth` 缩放并建立截图坐标到真实屏幕的映射 |
+| `computer_use_click` | 鼠标点击 | 支持左/右/中键与 1~3 次点击 |
+| `computer_use_move` | 移动鼠标 | 悬停或拖拽前定位 |
+| `computer_use_drag` | 鼠标拖拽 | 沿至少两个坐标点按住左键拖动 |
+| `computer_use_scroll` | 滚轮滚动 | 指定坐标处垂直或水平滚动 |
+| `computer_use_type_text` | 逐字输入 | 向当前焦点输入文本（支持中文） |
+| `computer_use_paste` | 剪贴板粘贴 | 写入剪贴板并粘贴长文本 |
+| `computer_use_press_key` | 按键与组合键 | X keysym 名称，禁止 Windows/Meta 键 |
 
 ## 配置
 
-| 字段 | 默认 | 说明 |
+| 字段 | 默认值 | 说明 |
 |---|---|---|
-| `runtimeRoot` | 空 | Codex `cua_node` 目录；留空自动发现最新一份 |
-| `helperPath` | 空 | 原生辅助程序路径；留空用运行时内置 |
-| `timeoutMs` | `0` | 单次原生请求超时 |
-| `foregroundGuard` | `true` | 输入前拒绝危险目标 |
-| `overlay` | `true` | 显示压暗与状态条 |
-| `dimMode` | `edge` | `edge` 只压边缘 / `full` 整体轻压 / `none` 关闭 |
-| `cursorFx` | `true` | 操作期间替换箭头与手型光标 |
-| `overlayFont` | `华文行楷` | 状态条字体，缺失时自动回退雅黑 / Segoe UI |
+| `runtimeRoot` | 空 | Codex `cua_node` 目录；留空自动发现最新版本 |
+| `helperPath` | 空 | `codex-computer-use-swift.exe` 路径；留空使用运行时内置路径 |
+| `timeoutMs` | `0` | 单次原生请求超时（毫秒）；`0` 使用运行时默认值 |
+| `foregroundGuard` | `true` | 输入前探测目标/前台窗口，拒绝高风险进程 |
+| `overlay` | `true` | 操作时显示屏幕状态覆盖层 |
+| `dimMode` | `edge` | 压暗策略：`edge`（仅边缘）/ `full`（全屏轻压）/ `none`（关闭） |
+| `cursorFx` | `true` | 操作期间替换系统箭头与链接手型为碎片光标，结束自动还原 |
+| `overlayFont` | `华文行楷` | 状态条字体，缺失时自动回退楷体 / 微软雅黑 / Segoe UI |
 | `overlayFontSize` | `15` | 状态条字号（pt） |
-| `overlayLabel` | 本地化 | 状态条文案 |
-| `captureWidth` | `1280` | 截图输出宽度；`0` 不缩放 |
-| `grid` | `false` | 调试：截图边缘叠加坐标标尺 |
-| `blockedProcesses` | 空 | 追加进程黑名单，逗号分隔 |
+| `overlayLabel` | `DSH 正在操作您的电脑` | 顶部状态条显示文本 |
+| `captureWidth` | `1280` | 截图输出宽度（px）；`0` 表示不缩放 |
+| `grid` | `false` | 调试用：在截图边缘叠加坐标标尺 |
+| `blockedProcesses` | 空 | 追加拒绝自动化的进程名黑名单，逗号分隔 |
 
-## 安全
+## 安全与已知限制
 
-- 不联网：插件没有任何网络请求，截图只落本机临时目录并及时清理。
-- 不录键：键盘只注入，从不捕捉。
-- 不持久化：无服务、无计划任务、无自启动。
-- 不可逆动作要先问：提交表单、发送消息、上传文件、删除数据、支付、安装软件。
-- 完整说明、终止与光标还原方法：[SECURITY.md](SECURITY.md)。
-
-## 已知限制
-
-- 仅 Windows x64。
-- 必须装 Codex（见上）。
-- 光标只覆盖箭头与链接手型；文本插入符和忙碌转圈保持系统原样。
-- 极少数模态框会让原生辅助程序报 `Cursor could not reach the requested position`，此时改用键盘。
-- 终端可以操作，这是刻意的。
+- **无网络请求与持久化**：插件不发起任何网络请求，截图仅落本机系统临时目录并及时清理；不写注册表光标方案，不注册后台服务或自启动项。
+- **前台守卫与键位限制**：输入前强制拦截密码管理器、杀毒软件与安全中心、登录/锁屏/UAC 界面以及 Agent 自身界面；禁止发送 Windows/Meta 键。完整安全边界与异常还原方式见 [SECURITY.md](SECURITY.md)。
+- **已知限制**：仅支持 Windows 10/11 x64；依赖本机 Codex 运行时；光标替换仅作用于箭头（`OCR_NORMAL`）与链接手型（`OCR_HAND`），保留系统文本插入符（I-beam）与忙碌状态图标；极少数模态框可能触发原生辅助程序坐标不可达错误，此时应切换键盘操作。
 
 ## 开发
 
+```text
+index.js                  插件主入口：工具注册、运行时发现、坐标映射、前景守卫、覆盖层调度
+overlay.ps1               WinForms 状态覆盖层（压暗 / 状态条 / 行动日志 / 碎片光标）
+resize.ps1                截图缩放与边缘标尺渲染
+cordis.patch.yml          Cordis 插件配置模板
+docs/DETAIL.md            实现细节、渲染参数与已解决的问题记录
+docs/overlay-preview.svg  覆盖层布局示意图
+tools/check-ps.ps1        PowerShell 语法与编码（BOM / ASCII）检查
+tools/verify.ps1          光标替换三态人工验收脚本
 ```
-index.js      工具注册、原生调用、坐标映射、覆盖层驱动
-overlay.ps1   覆盖层：压暗 / 状态条 / 日志 / 碎片光标（PowerShell 5.1 + WinForms）
-resize.ps1    截图缩放与边缘标尺
-docs/         实现细节与踩坑记录
-tools/        语法检查与人工验收
-```
 
-`overlay.ps1` 里的 `GemCursor` 是生成块，源码在单一来源文件，头部有 `GENERATED BLOCK` 标记。
+`overlay.ps1` 中的 `GemCursor` 为同步生成的嵌入块（带 `GENERATED BLOCK` 标记）。详细实现与踩坑记录见 [docs/DETAIL.md](docs/DETAIL.md)，版本变更见 [CHANGELOG.md](CHANGELOG.md)。
 
-实现细节、踩过的坑和渲染参数都在 [docs/DETAIL.md](docs/DETAIL.md)。
+## 开源许可
 
-## 许可
+本仓库自研代码基于 [MIT License](LICENSE) 开源；外部运行时与完整归属条款见 [NOTICE](NOTICE)。
 
-代码 MIT，见 [LICENSE](LICENSE)。外部运行时属 OpenAI 专有，本仓库不含，见 [NOTICE](NOTICE)。
-本项目与 OpenAI 无关联。
+## 声明（关于未侵权与合规说明）
 
----
+本项目的开发与开源严格遵循互操作性与独立实现原则，不侵犯 OpenAI 或任何第三方的知识产权：
 
-## English
-
-**Give DeepSeek Harness hands.** This plugin turns a Windows desktop into a tool
-surface: full-screen screenshots, coordinate clicks, drags, scrolling, typing and
-key chords — driven by pixels and a mouse, not by selectors.
-
-Use it for the work that lives outside the browser: the IDE you already have
-open, the file manager, a desktop-only app, a native dialog.
-
-**What it looks like while running:** a blue status bar, a barely-there edge
-vignette, an action log in the corner, and a shard cursor that exists only for
-the duration of the session. The overlay is click-through, never steals focus,
-and is excluded from the agent's own screenshots — so you see that it is working,
-and the model still sees a clean desktop.
-
-**What it refuses to touch:** password managers, security settings, logon and
-lock screens, UAC prompts, and the agent's own UI. No Windows/Meta keys. No
-network access at all.
-
-**Requirements:** Windows 10/11 x64, Node ≥ 20, DeepSeek Harness, and the OpenAI
-Codex desktop runtime. The capture and input primitives come from Codex's
-proprietary native helper; this repository neither ships nor modifies it, so the
-plugin will not start without Codex installed. See [NOTICE](NOTICE).
-
-**License:** MIT for this code. Not affiliated with OpenAI.
-Configuration, limitations and internals mirror the section above — see
-[docs/DETAIL.md](docs/DETAIL.md).
+1. **不包含、不分发任何上游源码与专有资产**：本仓库中的所有代码（`index.js`、`overlay.ps1`、`resize.ps1` 及辅助脚本）均由作者独立编写，未复制、反编译、搬运或包含 Codex 客户端或私有仓库中的任何源代码、提示词原文、图标图片或文档资产；事实上，Codex 本地发布的 `computer-use` 插件目录中本身也不包含可复用的 JS 实现源码。
+2. **专有运行时零打包，仅作本机合法进程的互操作调用**：桌面截图与键鼠注入所调用的 `codex-computer-use-swift.exe` 及其 `cua_node` 环境属于 OpenAI 的专有软件。本仓库**不捆绑、不分发、不托管、不修改**任何 OpenAI 二进制文件；插件仅在用户本机已自行安装 Codex 桌面版的前提下，通过外部进程方式与其交互，缺失时直接报错停止，不提供破解、绕过或替代二进制。
+3. **基于公开可观察行为实现跨宿主兼容**：工具参数面与交互流程系依据公开可观察的功能行为独立适配实现，目的是让用户能在本地 DeepSeek Harness 中复用自己本机已有的运行环境（软件互操作性），并不构成对上游专有代码或商业秘密的侵占。
+4. **视觉与光标图形为独立程序化矢量生成**：状态覆盖层与碎片光标（`GemCursor`）全部通过 C# / GDI+ 算法由代码依据几何比例与高斯模糊实时绘制，未截取、提取或转用任何上游位图资源；视觉风格上仅作参考，其数学实现与渲染管线完全原创。
+5. **商标隔离与无关联声明**：本项目刻意采用独立包名 `dsh-desktop-control`，不使用 "OpenAI"、"ChatGPT" 或 "Codex" 作为自身产品名称或品牌标识。本项目与 OpenAI 无任何隶属、授权、背书或赞助关系。
