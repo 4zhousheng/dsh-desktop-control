@@ -1,149 +1,172 @@
 # dsh-desktop-control
 
-让 DeepSeek Harness 直接看你的 Windows 桌面并操作它：整屏截图、坐标点击、拖拽、滚动、键入与组合键。
+让 DeepSeek Harness 真的会用你的 Windows 电脑。
 
-它不模拟"浏览器"，而是真的操作你此刻的屏幕——所以它同时提供一层**你看得见的活动提示**：顶部状态条、边缘压暗、左下角行动日志，以及一枚只在操作期间出现的碎片光标。
+![MIT](https://img.shields.io/badge/license-MIT-blue)
+![Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
+![DSH](https://img.shields.io/badge/for-DeepSeek%20Harness-4F46E5)
 
-> **English** — [jump to the English section](#english).
+![覆盖层布局示意](docs/overlay-preview.svg)
 
 ---
 
-## 先读这一条：它需要 OpenAI Codex 的运行时
+## 这是什么
 
-本插件**不含**任何截图或输入的原生代码，它调用的是你本机 Codex 桌面版自带的原生辅助程序：
+一个 DeepSeek Harness 插件。装上之后，Harness 里的 Agent 不再只能读文件、跑命令——它能看到你的整个桌面，并像人一样操作它：截图、点按钮、拖滑块、滚页面、敲键盘。
+
+它不是在模拟浏览器，也不是在调用某个 App 的私有接口。**它就是握着你的鼠标**。所以它同时给了你一层看得见的东西：顶部一条状态条、屏幕四周一层很淡的压暗、左下角一个滚动播报动作的日志，以及一枚只在这段时间里出现的蓝色碎片光标。
+
+## 为什么不用浏览器自动化
+
+浏览器工具只能动网页。可你真正要它干的活经常在网页之外：
+
+- 打开你现在开着的那个 IDE，把这段代码跑起来
+- 在文件管理器里把一堆截图按日期归类
+- 在只有 Windows 客户端的桌面软件里改一个设置
+- 在原生弹窗里点掉那个"确定"
+
+这些没有 DOM，没有选择器，没有 API。有的是像素和鼠标。
+
+## 你能让它做什么
 
 ```
-%LOCALAPPDATA%\OpenAI\Codex\runtimes\cua_node\...\codex-computer-use-swift.exe
+帮我把现在这个页面里的表格复制到 Excel 里，第二列按日期排序。
 ```
 
-那个二进制是 **OpenAI 的专有软件**，本仓库不分发、不打包、不修改它。因此：
+```
+打开记事本，把刚才我们讨论的那三条待办整理成清单，保存到桌面。
+```
 
-- 没装 Codex 桌面版，本插件**跑不起来**，会直接报错并告诉你缺什么。
-- 卸载本插件不会影响 Codex；卸载 Codex 会让本插件失效。
+```
+我不记得那个设置在哪了，你帮我在设置里翻一下，把"自动更新"关掉。
+```
 
-详见 [NOTICE](NOTICE)。
+Agent 会先截图看清桌面，再按坐标操作，每一步都会重新截图确认结果——和一个人第一次用某台电脑时的做法一样。
 
-## 环境要求
+## 三个细节
+
+**它看得见，但碰不到你。** 覆盖层窗口是点击穿透的，永远不抢焦点，也不会被它自己截进图里。模型看到的始终是干净桌面，你看到的是"它正在干活"。
+
+**光标只在操作期间变。** 系统箭头和链接手型会换成一颗蓝色碎片晶体，带双层辉光；操作结束六秒后自动还原，不写注册表，不留痕迹。
+
+**危险的地方它不去。** 密码管理器、安全中心、登录与锁屏、UAC 提权框、以及 Agent 自己的界面，输入会被直接拒绝。Windows 键同样禁用。
+
+## 要求
 
 | 项 | 要求 |
 |---|---|
 | 系统 | Windows 10 / 11（x64） |
-| 运行时 | 已安装 OpenAI Codex 桌面版（自动发现最新 `cua_node`） |
-| 宿主 | DeepSeek Harness（提供 `tools` / `attachments` / `systemPrompt` 服务） |
+| 宿主 | DeepSeek Harness |
 | Node | ≥ 20 |
-| PowerShell | 5.1（系统自带） |
+| 运行时 | **已安装 OpenAI Codex 桌面版** |
+
+> **关于那个运行时。** 截图和输入的底层能力来自 Codex 桌面版自带的原生辅助程序，本仓库不分发它、不修改它。所以：没装 Codex，这个插件跑不起来，会明确告诉你缺什么。
+>
+> 这是现状，不是设计喜好——把这段能力从零写一遍是另一个量级的工程。详见 [NOTICE](NOTICE)。
 
 ## 安装
 
-先用 link 方式挂进 profile（开发期推荐，改代码即时生效）：
-
 ```powershell
-# 在 DSH 里
-plugin_manager list_bundles            # 确认 bundle 机制可用
+# 1. 把本仓库放到任意目录，然后在 profile 里 link 它
+#    （在 DSH 的 profile package.json 里）
+"dsh-desktop-control": "link:C:/path/to/computer-use-dsh"
 ```
 
-把本目录链接为插件入口，并在 `cordis.patch.yml` 里启用：
-
 ```yaml
+# 2. 在 cordis.patch.yml 里启用
 - insert:
     - id: computer-use
       name: 'dsh-desktop-control'
       config:
         overlay: true
-        dimMode: edge
         cursorFx: true
-        captureWidth: 1280
+```
+
+```powershell
+# 3. 自检
+npm run check
+npm run verify   # 光标替换的三态判据
 ```
 
 ## 配置
 
 | 字段 | 默认 | 说明 |
 |---|---|---|
-| `runtimeRoot` | 空 | Codex `cua_node` 版本目录；留空自动发现最新一份 |
-| `helperPath` | 空 | 原生辅助程序路径；留空用运行时内置路径 |
-| `timeoutMs` | `0` | 单次原生请求超时；`0` 用运行时默认 |
-| `foregroundGuard` | `true` | 输入前探测前台程序，拒绝危险目标 |
-| `overlay` | `true` | 操作时显示压暗与状态条 |
-| `dimMode` | `edge` | `edge` 只压边缘 / `full` 整体轻压 / `none` 不压 |
-| `cursorFx` | `true` | 操作期间把系统箭头与链接手型换成碎片光标，结束还原 |
-| `overlayFont` | `华文行楷` | 状态条字体；缺失时自动回退到雅黑 / Segoe UI |
+| `runtimeRoot` | 空 | Codex `cua_node` 目录；留空自动发现最新一份 |
+| `helperPath` | 空 | 原生辅助程序路径；留空用运行时内置 |
+| `timeoutMs` | `0` | 单次原生请求超时 |
+| `foregroundGuard` | `true` | 输入前拒绝危险目标 |
+| `overlay` | `true` | 显示压暗与状态条 |
+| `dimMode` | `edge` | `edge` 只压边缘 / `full` 整体轻压 / `none` 关闭 |
+| `cursorFx` | `true` | 操作期间替换箭头与手型光标 |
+| `overlayFont` | `华文行楷` | 状态条字体，缺失时自动回退雅黑 / Segoe UI |
 | `overlayFontSize` | `15` | 状态条字号（pt） |
-| `overlayLabel` | 本地化 | 状态条文字 |
+| `overlayLabel` | 本地化 | 状态条文案 |
 | `captureWidth` | `1280` | 截图输出宽度；`0` 不缩放 |
-| `grid` | `false` | 调试用：截图边缘叠加坐标标尺 |
-| `blockedProcesses` | 空 | 追加的进程黑名单，逗号分隔 |
+| `grid` | `false` | 调试：截图边缘叠加坐标标尺 |
+| `blockedProcesses` | 空 | 追加进程黑名单，逗号分隔 |
 
-## 视觉提示
+## 安全
 
-- **顶部状态条**：`DSH 正在操作您的电脑`，蓝底、下方一点阴影，贴在屏幕顶边。
-- **边缘压暗**：只在四周做一层极轻的暗角，提示"控制期"，不遮挡内容。
-- **行动日志**：左下角，最多三行，记录正在执行的动作（截图属于观察，不入日志）。
-- **碎片光标**：一颗蓝色晶体碎片，带双层辉光；同时替换箭头与链接手型，结束即还原。
-- **不污染截图**：以上覆盖层使用 `WDA_EXCLUDEFROMCAPTURE`，模型自己的截图里看不到它们，模型看到的永远是干净桌面。
-
-## 安全模型
-
-- 点击穿透、绝不抢焦点（`WS_EX_TRANSPARENT | WS_EX_NOACTIVATE`）。
-- 输入前探测前台程序，**拒绝**密码管理器、杀毒/安全中心、登录/锁屏、UAC 提权对话框，以及 Agent 自身界面。
-- 禁止 Windows/Meta 键。
-- 提交表单、发送消息、上传文件、删除数据、支付与安装软件这类不可逆动作，需要在对话中取得用户确认。
-- **不联网**：插件没有任何网络请求，截图只落在本机临时目录并在用完后清理。
-
-完整说明见 [SECURITY.md](SECURITY.md)。
+- 不联网：插件没有任何网络请求，截图只落本机临时目录并及时清理。
+- 不录键：键盘只注入，从不捕捉。
+- 不持久化：无服务、无计划任务、无自启动。
+- 不可逆动作要先问：提交表单、发送消息、上传文件、删除数据、支付、安装软件。
+- 完整说明、终止与光标还原方法：[SECURITY.md](SECURITY.md)。
 
 ## 已知限制
 
-- 仅 Windows。仅 x64。
-- 依赖 Codex 运行时（见上）。
-- 光标替换只覆盖箭头与链接手型；文本插入符（I-beam）、忙碌转圈保持系统原样。
-- 多显示器坐标按虚拟桌面展开；极少数模态框会让原生辅助程序报 `Cursor could not reach the requested position`，此时改用键盘。
-- 终端可操作，这是刻意设计。
+- 仅 Windows x64。
+- 必须装 Codex（见上）。
+- 光标只覆盖箭头与链接手型；文本插入符和忙碌转圈保持系统原样。
+- 极少数模态框会让原生辅助程序报 `Cursor could not reach the requested position`，此时改用键盘。
+- 终端可以操作，这是刻意的。
 
 ## 开发
 
 ```
-index.js        插件入口：工具注册、原生调用、坐标映射、覆盖层驱动
-overlay.ps1     覆盖层（压暗/状态条/日志/碎片光标），PowerShell 5.1 + WinForms
-resize.ps1      截图缩放与边缘标尺
-docs/DETAIL.md  实现细节与踩过的坑
-tools/          语法检查与人工验收脚本
+index.js      工具注册、原生调用、坐标映射、覆盖层驱动
+overlay.ps1   覆盖层：压暗 / 状态条 / 日志 / 碎片光标（PowerShell 5.1 + WinForms）
+resize.ps1    截图缩放与边缘标尺
+docs/         实现细节与踩坑记录
+tools/        语法检查与人工验收
 ```
 
-```powershell
-npm run check    # JS 语法 + PowerShell 语法
-npm run verify   # 人工验收：光标替换三态判据
-```
+`overlay.ps1` 里的 `GemCursor` 是生成块，源码在单一来源文件，头部有 `GENERATED BLOCK` 标记。
 
-`overlay.ps1` 里的 `GemCursor` 是**生成块**，源码在项目的单一来源文件里，头部有 `GENERATED BLOCK` 标记——不要手改副本。
+实现细节、踩过的坑和渲染参数都在 [docs/DETAIL.md](docs/DETAIL.md)。
 
-## 许可证
+## 许可
 
-代码：MIT，见 [LICENSE](LICENSE)。
-外部运行时：OpenAI 专有，本仓库不含，见 [NOTICE](NOTICE)。
-本项目与 OpenAI 无关联，未获其背书。
+代码 MIT，见 [LICENSE](LICENSE)。外部运行时属 OpenAI 专有，本仓库不含，见 [NOTICE](NOTICE)。
+本项目与 OpenAI 无关联。
 
 ---
 
 ## English
 
-`dsh-desktop-control` lets DeepSeek Harness see and operate your Windows desktop:
-full-screen screenshots, coordinate clicks, drags, scrolling, typing and key chords.
+**Give DeepSeek Harness hands.** This plugin turns a Windows desktop into a tool
+surface: full-screen screenshots, coordinate clicks, drags, scrolling, typing and
+key chords — driven by pixels and a mouse, not by selectors.
 
-**It requires the OpenAI Codex desktop runtime.** The plugin contains no native
-capture or input code; it invokes the proprietary helper that ships with Codex
-(`...\cua_node\...\codex-computer-use-swift.exe`). That binary is not included,
-not bundled, and not modified by this repository. Without Codex installed, the
-plugin fails with an explicit error.
+Use it for the work that lives outside the browser: the IDE you already have
+open, the file manager, a desktop-only app, a native dialog.
 
-- **Platform**: Windows 10/11 x64, Node ≥ 20, PowerShell 5.1, DeepSeek Harness.
-- **Safety**: click-through overlay, never steals focus, refuses password
-  managers / security settings / logon screens / UAC / the agent's own UI,
-  no Windows/Meta keys, no network access at all.
-- **Visibility**: a blue top bar, a subtle edge vignette, an action log card and
-  a shard cursor replace the arrow and hand pointer — all excluded from the
-  model's own screenshots.
-- **License**: MIT for this code. The external runtime is OpenAI's proprietary
-  software and is not distributed here. Not affiliated with OpenAI.
+**What it looks like while running:** a blue status bar, a barely-there edge
+vignette, an action log in the corner, and a shard cursor that exists only for
+the duration of the session. The overlay is click-through, never steals focus,
+and is excluded from the agent's own screenshots — so you see that it is working,
+and the model still sees a clean desktop.
 
-Configuration, limitations and implementation notes mirror the Chinese section
-above; see [docs/DETAIL.md](docs/DETAIL.md) for the deep dive.
+**What it refuses to touch:** password managers, security settings, logon and
+lock screens, UAC prompts, and the agent's own UI. No Windows/Meta keys. No
+network access at all.
+
+**Requirements:** Windows 10/11 x64, Node ≥ 20, DeepSeek Harness, and the OpenAI
+Codex desktop runtime. The capture and input primitives come from Codex's
+proprietary native helper; this repository neither ships nor modifies it, so the
+plugin will not start without Codex installed. See [NOTICE](NOTICE).
+
+**License:** MIT for this code. Not affiliated with OpenAI.
+Configuration, limitations and internals mirror the section above — see
+[docs/DETAIL.md](docs/DETAIL.md).

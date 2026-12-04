@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" role="img" aria-label="Overlay layout: top status bar, edge vignette, action log card, shard cursor">
+  <title>Overlay layout (schematic)</title>
+  <defs>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1E293B"/>
+      <stop offset="1" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0A84E0"/>
+      <stop offset="1" stop-color="#0076CD"/>
+    </linearGradient>
+    <linearGradient id="iceFace" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.55" stop-color="#B9E4FF"/>
+      <stop offset="1" stop-color="#3E86E8"/>
+    </linearGradient>
+    <linearGradient id="blueFace" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#060F44"/>
+      <stop offset="0.6" stop-color="#1A68E0"/>
+      <stop offset="1" stop-color="#60C0FF"/>
+    </linearGradient>
+    <radialGradient id="vignette" cx="0.5" cy="0.5" r="0.72">
+      <stop offset="0.55" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.42"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#4FA8FF" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#4FA8FF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- screen -->
+  <rect x="40" y="30" width="880" height="540" rx="14" fill="url(#screen)" stroke="#334155" stroke-width="2"/>
+  <rect x="40" y="30" width="880" height="540" rx="14" fill="url(#vignette)"/>
+
+  <!-- some desktop content, deliberately abstract -->
+  <rect x="96" y="150" width="360" height="20" rx="6" fill="#334155" opacity="0.75"/>
+  <rect x="96" y="186" width="520" height="20" rx="6" fill="#2B3A4E" opacity="0.7"/>
+  <rect x="96" y="222" width="300" height="20" rx="6" fill="#2B3A4E" opacity="0.7"/>
+  <rect x="96" y="286" width="420" height="120" rx="10" fill="#1B2536" stroke="#2B3A4E"/>
+  <rect x="96" y="286" width="420" height="120" rx="10" fill="url(#vignette)" opacity="0.35"/>
+
+  <!-- top status bar -->
+  <rect x="378" y="40" width="204" height="38" rx="10" fill="url(#bar)"/>
+  <rect x="378" y="74" width="204" height="10" rx="5" fill="#003A6E" opacity="0.35"/>
+  <text x="480" y="65" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif" font-size="15" fill="#FFFFFF">DSH 正在操作您的电脑</text>
+
+  <!-- action log card -->
+  <rect x="96" y="424" width="268" height="104" rx="10" fill="#0A101E" opacity="0.36" stroke="#2A3A52" stroke-opacity="0.5"/>
+  <rect x="96" y="424" width="3" height="104" rx="1.5" fill="#38BDF8" opacity="0.62"/>
+  <text x="112" y="446" font-family="'Segoe UI',sans-serif" font-size="9" letter-spacing="1.6" fill="#8FA6C4">ACTION LOG</text>
+  <text x="112" y="470" font-family="'Microsoft YaHei','Segoe UI',sans-serif" font-size="12" fill="#E6EEF9" opacity="0.95">14:22  截图：桌面</text>
+  <text x="112" y="492" font-family="'Microsoft YaHei','Segoe UI',sans-serif" font-size="12" fill="#E6EEF9" opacity="0.95">14:22  点击：编辑器</text>
+  <text x="112" y="514" font-family="'Microsoft YaHei','Segoe UI',sans-serif" font-size="12" fill="#E6EEF9" opacity="0.95">14:23  键入：函数名</text>
+
+  <!-- shard cursor with halo -->
+  <circle cx="700" cy="352" r="66" fill="url(#glow)"/>
+  <g transform="translate(664,318)">
+    <polygon points="0,0 63,38.6 30,42.5 22.5,72" fill="url(#iceFace)" stroke="#E6F6FF" stroke-opacity="0.85" stroke-width="1"/>
+    <polygon points="22.5,72 30,42.5 63,38.6" fill="url(#blueFace)" opacity="0.92"/>
+    <polygon points="0,0 30,42.5 22.5,72" fill="#EAF8FF" opacity="0.22"/>
+    <line x1="0" y1="0" x2="30" y2="42.5" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="1.2"/>
+  </g>
+
+  <!-- callouts -->
+  <g font-family="'Segoe UI',sans-serif" font-size="11" fill="#7E92AE">
+    <line x1="582" y1="59" x2="672" y2="59" stroke="#3B4A61" stroke-dasharray="3 3"/>
+    <text x="680" y="63">status bar</text>
+
+    <text x="230" y="414" text-anchor="middle">action log</text>
+
+    <line x1="700" y1="418" x2="700" y2="432" stroke="#3B4A61" stroke-dasharray="3 3"/>
+    <text x="700" y="448" text-anchor="middle">shard cursor</text>
+
+    <text x="62" y="300" text-anchor="middle" transform="rotate(-90 62 300)">edge vignette</text>
+  </g>
+</svg>
