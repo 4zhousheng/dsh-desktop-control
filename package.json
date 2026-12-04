@@ -28,12 +28,12 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/zhousheng/dsh-desktop-control.git"
+    "url": "git+https://github.com/4zhousheng/dsh-desktop-control.git"
   },
   "bugs": {
-    "url": "https://github.com/zhousheng/dsh-desktop-control/issues"
+    "url": "https://github.com/4zhousheng/dsh-desktop-control/issues"
   },
-  "homepage": "https://github.com/zhousheng/dsh-desktop-control#readme",
+  "homepage": "https://github.com/4zhousheng/dsh-desktop-control#readme",
   "exports": {
     ".": "./index.js",
     "./locale/*.json": "./locale/*.json",
