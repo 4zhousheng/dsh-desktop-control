@@ -12,3 +12,6 @@ dist/
 .cua-probe/
 **/.DS_Store
 Thumbs.db
+
+# local fallback copy of OpenAI's proprietary runtime - never commit
+vendor/
