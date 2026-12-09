@@ -17,7 +17,13 @@ jobs:
           node-version: 20
 
       - name: JavaScript syntax
-        run: node --check index.js
+        run: |
+          node --check index.js
+          node --check lib/coords.js
+          node --check lib/probe.js
+
+      - name: Coordinate unit tests
+        run: node --test test/coords.test.mjs
 
       - name: Plugin metadata
         shell: pwsh
@@ -39,6 +45,6 @@ jobs:
       - name: No stray machine paths
         shell: pwsh
         run: |
-          $bad = Select-String -Path *.js,*.ps1,*.yml,*.json,docs/*.md -Pattern 'C:\\Users\\[A-Za-z]' -ErrorAction SilentlyContinue
+          $bad = Select-String -Path *.js,*.mjs,*.ps1,*.yml,*.json,lib/*.js,test/*.mjs,docs/*.md -Pattern 'C:\\Users\\[A-Za-z]' -ErrorAction SilentlyContinue
           if ($bad) { $bad | ForEach-Object { Write-Host $_ }; throw 'absolute user path found in tracked sources' }
           'clean'

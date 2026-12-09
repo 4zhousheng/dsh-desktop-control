@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { diffTopology, inferOrigin, makeShotId, mapPoint, validateShotId } from "./lib/coords.js";
+import { probeDesktop, readTopology } from "./lib/probe.js";
 
 /**
  * Windows 桌面 Computer Use。
@@ -85,33 +87,6 @@ const DEFAULT_BLOCKED_PROCESSES = [
 
 /** Agent 自身界面：允许切换焦点与按键，但不允许把内容输入进去。 */
 const SELF_PROCESSES = ["deepseek harness", "dsh", "codex", "chatgpt"];
-
-/** 探测脚本：给定坐标时检查落点窗口，否则检查前台窗口。 */
-function probeScript(point) {
-	const target =
-		point === undefined
-			? "$h=[DshFg]::GetForegroundWindow()"
-			: `$pt=New-Object DshPoint; $pt.X=${Math.round(point.x)}; $pt.Y=${Math.round(point.y)}; $h=[DshFg]::WindowFromPoint($pt); if($h -eq [IntPtr]::Zero){$h=[DshFg]::GetForegroundWindow()}`;
-	return [
-		"$ErrorActionPreference='Stop'",
-		"[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false)",
-		"Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;using System.Text;public struct DshPoint{public int X;public int Y;}public static class DshFg{[DllImport(\"user32.dll\")]public static extern bool SetProcessDPIAware();[DllImport(\"user32.dll\")]public static extern IntPtr GetForegroundWindow();[DllImport(\"user32.dll\")]public static extern IntPtr WindowFromPoint(DshPoint p);[DllImport(\"user32.dll\")]public static extern uint GetWindowThreadProcessId(IntPtr hWnd,out uint lpdwProcessId);[DllImport(\"user32.dll\",CharSet=CharSet.Unicode)]public static extern int GetWindowText(IntPtr h,StringBuilder s,int n);}'",
-		// powershell.exe 5.1 默认 DPI 不感知，坐标会被系统按缩放比虚拟化，
-		// 导致 WindowFromPoint 探测的是偏移后的另一个位置（甚至越界返回 NULL）。
-		"[void][DshFg]::SetProcessDPIAware()",
-		target,
-		"$targetPid=0",
-		"[void][DshFg]::GetWindowThreadProcessId($h,[ref]$targetPid)",
-		"$sb=New-Object System.Text.StringBuilder 512",
-		"[void][DshFg]::GetWindowText($h,$sb,512)",
-		"$windowTitle=$sb.ToString()",
-		"$p=Get-Process -Id $targetPid -ErrorAction SilentlyContinue",
-		"$title=$windowTitle",
-		"$name=''",
-		"if($null -ne $p){$name=$p.ProcessName; if([string]::IsNullOrEmpty($title)){$title=$p.MainWindowTitle}}",
-		"@{process=$name;title=$title;id=$targetPid}|ConvertTo-Json -Compress"
-	].join("\n");
-}
 
 function exists(target) {
 	return access(target).then(
@@ -198,17 +173,34 @@ export async function apply(ctx, config) {
 	const cursorFx = settings.cursorFx !== false;
 	/** 状态条文案：可配置，缺省用中文。 */
 	const overlayLabel = String(settings.overlayLabel ?? "").trim() || "DSH 正在操作您的电脑";
+	/**
+	 * 指针工具的公共必填参数：坐标归属于哪一张截图。
+	 *
+	 * 它把「坐标量自哪张图」从心照不宣的约定变成显式断言，插件据此拒绝过期坐标，
+	 * 并在显示器布局变化时提前拦下，而不是让点击落到一个已经偏移的位置上。
+	 */
+	const SHOT_ID_PARAM = {
+		type: "string",
+		description: "最近一次 computer_use_screenshot 返回的 screenshot_id；这些坐标必须是在那张图上量出来的"
+	};
 	let overlayChild;
 	let queue = Promise.resolve();
 	let clientPromise;
 	let disposed = false;
-	/** 最近一次截图建立的坐标映射：模型看到的是 shown 尺寸，原生输入使用原图尺寸。 */
-	let view;
+	/**
+	 * 坐标域凭证：最近一次成功截图所确立的一整套坐标系。
+	 *
+	 * 它不只记尺寸，还记身份、仿射变换与显示器拓扑快照。旧实现只记尺寸，于是
+	 * 「拿 A 图的坐标配 B 图的尺寸」「截图之后显示器布局变了」这两类错误无从拦截。
+	 */
+	let shotSeq = 0;
+	let currentShot;
 
 	function resetClient() {
 		const pending = clientPromise;
 		clientPromise = undefined;
-		view = undefined;
+		// 连接重置后旧凭证一律作废；序号不归零，旧编号永远不会被复用。
+		currentShot = undefined;
 		if (pending !== undefined) pending.then((client) => client.close()).catch(() => {});
 	}
 
@@ -343,7 +335,13 @@ export async function apply(ctx, config) {
 			pushLog(describeAction(definition.name, args));
 			touchOverlay();
 			try {
-				return await execute(args, exec);
+				const value = await execute(args, exec);
+				// 动作计数只服务「新鲜度提示」：截图之后动过几次，决策前该不该重新观察。
+				// 截图本身会把计数清零，因此不参与累加。
+				if (definition.name !== "computer_use_screenshot" && currentShot !== undefined) {
+					currentShot.actionsSince += 1;
+				}
+				return value;
 			} finally {
 				touchOverlay();
 			}
@@ -416,37 +414,70 @@ export async function apply(ctx, config) {
 		resetClient();
 	});
 
-	/** 把模型看到的截图坐标换算成原生截图像素。 */
-	function toNativePoint(x, y) {
-		if (view === undefined) throw new Error("还没有可用的截图坐标映射；请先调用 computer_use_screenshot 观察桌面，再执行输入操作");
-		const pixelX = Math.round((x * view.nativeWidth) / view.width);
-		const pixelY = Math.round((y * view.nativeHeight) / view.height);
-		return {
-			x: Math.min(Math.max(pixelX, 0), view.nativeWidth - 1),
-			y: Math.min(Math.max(pixelY, 0), view.nativeHeight - 1)
-		};
+	/**
+	 * 取出坐标域凭证并校验身份。
+	 *
+	 * 编号是模型对「这些坐标量自哪张图」的断言。若允许缺省、自动取最近一张，
+	 * 这项校验就形同虚设——插件无从区分模型手里的坐标到底来自哪一张图。
+	 * 判定逻辑放在 lib/coords.js，这里只负责把判决转成异常。
+	 */
+	function requireShot(screenshotId) {
+		const verdict = validateShotId(currentShot, screenshotId);
+		if (verdict.ok !== true) throw new Error(`[${verdict.code}] ${verdict.message}`);
+		return verdict.shot;
+	}
+
+	/** 把截图坐标换算成屏幕坐标，同时返回这次换算所依据的凭证。 */
+	function resolvePointer(screenshotId, x, y) {
+		const shot = requireShot(screenshotId);
+		return { shot, point: mapPoint(shot, x, y) };
+	}
+
+	/** 坐标域新鲜度提示：截图之后已经执行过动作，决策前应当重新观察。 */
+	function staleNote() {
+		if (currentShot === undefined || currentShot.actionsSince === 0) return "";
+		return `坐标域 ${currentShot.id} 上已执行 ${currentShot.actionsSince} 个动作，决策前建议重新截图确认。`;
+	}
+
+	/** 合并多条提示，丢掉空项。 */
+	function joinNote(...parts) {
+		return parts.filter((part) => typeof part === "string" && part.trim() !== "").join(" ");
 	}
 
 	/**
-	 * 输入前确认目标程序。
+	 * 输入前确认目标程序，并确认坐标域仍然成立。
 	 * - `pointer`：检查坐标落点窗口，命中硬名单或 Agent 自身界面即拒绝；这样点击别的窗口切换焦点不受影响。
 	 * - `text`：检查前台窗口，命中硬名单或 Agent 自身界面即拒绝。
 	 * - `key`：只检查硬名单，允许对自身界面发送切换焦点类按键（例如 Alt+Tab）。
+	 *
+	 * 传入 `shot` 时额外比对显示器拓扑：分辨率、缩放、显示器数量或相对位置任何一项
+	 * 变化，都会让旧截图上的坐标失效，必须在输入之前拦住。拓扑采集与窗口探测共用
+	 * 同一次 PowerShell 调用，不额外付进程启动开销。
 	 */
-	async function guardTarget(mode, point, signal) {
-		if (!guardEnabled) return "";
+	async function guardTarget(mode, point, signal, shot) {
+		const needsTopology = shot !== undefined;
+		if (!guardEnabled && !needsTopology) return "";
 		let probe;
 		try {
-			const { stdout } = await runFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", probeScript(point)], {
-				timeout: 8000,
-				windowsHide: true,
-				...(signal === undefined ? {} : { signal })
-			});
-			probe = JSON.parse(stdout.trim());
+			probe = await probeDesktop(point, signal);
 		} catch (error) {
 			if (signal?.aborted) throw error;
+			if (needsTopology) {
+				throw new Error(
+					"[E_TOPOLOGY_UNAVAILABLE] 无法读取当前显示器拓扑，坐标系无法确认。请重新调用 computer_use_screenshot 后再操作。"
+				);
+			}
 			return "注意：未能确认目标程序，请自行确认不是密码管理器或安全设置界面。";
 		}
+		if (needsTopology) {
+			const diffs = diffTopology(shot.topology, probe.topology);
+			if (diffs.length > 0) {
+				throw new Error(
+					`[E_TOPOLOGY_CHANGED] 显示器布局在截图 ${shot.id} 之后发生了变化：${diffs.join("；")}。坐标系已失效，请重新调用 computer_use_screenshot 再重新定位。`
+				);
+			}
+		}
+		if (!guardEnabled) return "";
 		const processName = String(probe.process ?? "").toLowerCase();
 		const title = String(probe.title ?? "").toLowerCase();
 		const label = `${probe.process || "未知进程"}（${probe.title || "无标题"}）`;
@@ -497,12 +528,16 @@ export async function apply(ctx, config) {
 					image: IMAGE_SCHEMA,
 					width: { type: "integer" },
 					height: { type: "integer" },
+					screenshotId: { type: "string" },
 					note: { type: "string" }
 				},
-				required: ["image", "width", "height"]
+				required: ["image", "width", "height", "screenshotId"]
 			},
 			render: (_args, value) => {
-				const text = `桌面截图 ${value.width}×${value.height}。坐标直接按这张图的像素填写，插件负责映射到屏幕，不需要任何换算。`;
+				const text =
+					`桌面截图 ${value.width}×${value.height}（screenshot_id = ${value.screenshotId}）。` +
+					`坐标直接按这张图的像素填写，插件负责映射到屏幕，不需要任何换算；` +
+					`后续每个指针操作都要原样带上 ${value.screenshotId}。`;
 				return [
 					{ type: "text", text },
 					{
@@ -533,7 +568,27 @@ export async function apply(ctx, config) {
 				}
 				const ref = await attachments.saveImage({ data: captured?.data ?? shot.bytes, mediaType: "image/jpeg", name: "desktop.jpg" });
 				const native = captured === undefined ? { width: ref.width, height: ref.height } : { width: captured.nativeWidth, height: captured.nativeHeight };
-				view = { width: ref.width, height: ref.height, nativeWidth: native.width, nativeHeight: native.height };
+				// 截图成功之后才建立坐标域：先读拓扑，再推进序号。
+				// 失败或取消都不会走到这里，因此模型手里的编号不会莫名失效。
+				let topology;
+				try {
+					topology = await readTopology(exec?.signal);
+				} catch (error) {
+					if (exec?.signal?.aborted) throw error;
+					throw new Error("[E_TOPOLOGY_UNAVAILABLE] 截图成功，但无法读取显示器拓扑，坐标系无法建立。请重试截图。");
+				}
+				const origin = inferOrigin(native, topology);
+				shotSeq += 1;
+				currentShot = {
+					id: makeShotId(shotSeq),
+					seq: shotSeq,
+					at: Date.now(),
+					display: { width: ref.width, height: ref.height },
+					native,
+					origin,
+					topology,
+					actionsSince: 0
+				};
 				return {
 					image: {
 						attachmentId: ref.attachmentId,
@@ -546,6 +601,7 @@ export async function apply(ctx, config) {
 					},
 					width: ref.width,
 					height: ref.height,
+					screenshotId: currentShot.id,
 					...(exec?.signal?.aborted === true ? { note: "截图请求已取消；画面可能不代表当前桌面" } : {})
 				};
 			});
@@ -562,21 +618,23 @@ export async function apply(ctx, config) {
 			properties: {
 				x: { type: "number", description: "截图坐标 X（像素）" },
 				y: { type: "number", description: "截图坐标 Y（像素）" },
+				screenshot_id: SHOT_ID_PARAM,
 				click_count: { type: "number", description: "点击次数 1-3，默认 1" },
 				mouse_button: { type: "string", enum: ["left", "right", "middle"], description: "鼠标按键，默认 left" }
 			},
-			required: ["x", "y"]
+			required: ["x", "y", "screenshot_id"]
 		},
 		output: OK_OUTPUT,
 		isConcurrencySafe: () => false,
 		async execute(args, exec) {
-			const point = toNativePoint(requireNumber(args.x, "x"), requireNumber(args.y, "y"));
+			const { shot, point } = resolvePointer(args.screenshot_id, requireNumber(args.x, "x"), requireNumber(args.y, "y"));
 			const count = args.click_count === undefined ? 1 : Math.round(requireNumber(args.click_count, "click_count"));
 			if (count < 1 || count > 3) throw new Error("click_count 必须是 1 到 3 的整数");
 			if (args.mouse_button !== undefined && !["left", "right", "middle"].includes(args.mouse_button)) {
 				throw new Error("mouse_button 只能是 left、right 或 middle");
 			}
-			const guardNote = await guardTarget("pointer", point, exec?.signal);
+			const guardNote = await guardTarget("pointer", point, exec?.signal, shot);
+			const note = joinNote(guardNote, staleNote());
 			touchOverlay(point);
 			return serialize(async (client) => {
 				await client.click({
@@ -585,7 +643,7 @@ export async function apply(ctx, config) {
 					...(count === 1 ? {} : { click_count: count }),
 					...(args.mouse_button === undefined ? {} : { mouse_button: args.mouse_button })
 				});
-				return { action: `点击 (${point.x}, ${point.y})`, ...(guardNote === "" ? {} : { note: guardNote }) };
+				return { action: `点击 (${point.x}, ${point.y})`, ...(note === "" ? {} : { note }) };
 			});
 		}
 	});
@@ -598,19 +656,21 @@ export async function apply(ctx, config) {
 			additionalProperties: false,
 			properties: {
 				x: { type: "number", description: "截图坐标 X（像素）" },
-				y: { type: "number", description: "截图坐标 Y（像素）" }
+				y: { type: "number", description: "截图坐标 Y（像素）" },
+				screenshot_id: SHOT_ID_PARAM
 			},
-			required: ["x", "y"]
+			required: ["x", "y", "screenshot_id"]
 		},
 		output: OK_OUTPUT,
 		isConcurrencySafe: () => false,
 		async execute(args, exec) {
-			const point = toNativePoint(requireNumber(args.x, "x"), requireNumber(args.y, "y"));
-			const guardNote = await guardTarget("pointer", point, exec?.signal);
+			const { shot, point } = resolvePointer(args.screenshot_id, requireNumber(args.x, "x"), requireNumber(args.y, "y"));
+			const guardNote = await guardTarget("pointer", point, exec?.signal, shot);
+			const note = joinNote(guardNote, staleNote());
 			touchOverlay(point);
 			return serialize(async (client) => {
 				await client.move({ x: point.x, y: point.y });
-				return { action: `移动鼠标到 (${point.x}, ${point.y})`, ...(guardNote === "" ? {} : { note: guardNote }) };
+				return { action: `移动鼠标到 (${point.x}, ${point.y})`, ...(note === "" ? {} : { note }) };
 			});
 		}
 	});
@@ -634,20 +694,26 @@ export async function apply(ctx, config) {
 						},
 						required: ["x", "y"]
 					}
-				}
+				},
+				screenshot_id: SHOT_ID_PARAM
 			},
-			required: ["path"]
+			required: ["path", "screenshot_id"]
 		},
 		output: OK_OUTPUT,
 		isConcurrencySafe: () => false,
 		async execute(args, exec) {
 			if (!Array.isArray(args.path) || args.path.length < 2) throw new Error("drag 的 path 至少需要两个坐标点");
-			const points = args.path.map((entry, index) => toNativePoint(requireNumber(entry?.x, `path[${index}].x`), requireNumber(entry?.y, `path[${index}].y`)));
-			const guardNote = await guardTarget("pointer", points[0], exec?.signal);
+			// 整条路径共享同一张截图：不允许从两张图各取一点拼出一条拖拽路径。
+			const shot = requireShot(args.screenshot_id);
+			const points = args.path.map((entry, index) =>
+				mapPoint(shot, requireNumber(entry?.x, `path[${index}].x`), requireNumber(entry?.y, `path[${index}].y`))
+			);
+			const guardNote = await guardTarget("pointer", points[0], exec?.signal, shot);
+			const note = joinNote(guardNote, staleNote());
 			touchOverlay(points[0]);
 			return serialize(async (client) => {
 				await client.drag({ path: points });
-				return { action: `拖拽经过 ${points.length} 个点`, ...(guardNote === "" ? {} : { note: guardNote }) };
+				return { action: `拖拽经过 ${points.length} 个点`, ...(note === "" ? {} : { note }) };
 			});
 		}
 	});
@@ -661,19 +727,21 @@ export async function apply(ctx, config) {
 			properties: {
 				x: { type: "number", description: "滚动起始点截图坐标 X" },
 				y: { type: "number", description: "滚动起始点截图坐标 Y" },
+				screenshot_id: SHOT_ID_PARAM,
 				delta_y: { type: "number", description: "垂直滚动量，正数向下" },
 				delta_x: { type: "number", description: "水平滚动量，正数向右" }
 			},
-			required: ["x", "y"]
+			required: ["x", "y", "screenshot_id"]
 		},
 		output: OK_OUTPUT,
 		isConcurrencySafe: () => false,
 		async execute(args, exec) {
 			if (args.delta_x === undefined && args.delta_y === undefined) throw new Error("delta_x 与 delta_y 至少提供一个");
-			const point = toNativePoint(requireNumber(args.x, "x"), requireNumber(args.y, "y"));
+			const { shot, point } = resolvePointer(args.screenshot_id, requireNumber(args.x, "x"), requireNumber(args.y, "y"));
 			const deltaX = args.delta_x === undefined ? undefined : Math.round(requireNumber(args.delta_x, "delta_x"));
 			const deltaY = args.delta_y === undefined ? undefined : Math.round(requireNumber(args.delta_y, "delta_y"));
-			const guardNote = await guardTarget("pointer", point, exec?.signal);
+			const guardNote = await guardTarget("pointer", point, exec?.signal, shot);
+			const note = joinNote(guardNote, staleNote());
 			touchOverlay(point);
 			return serialize(async (client) => {
 				await client.scroll({
@@ -682,7 +750,7 @@ export async function apply(ctx, config) {
 					...(deltaX === undefined ? {} : { delta_x: deltaX }),
 					...(deltaY === undefined ? {} : { delta_y: deltaY })
 				});
-				return { action: `在 (${point.x}, ${point.y}) 滚动`, ...(guardNote === "" ? {} : { note: guardNote }) };
+				return { action: `在 (${point.x}, ${point.y}) 滚动`, ...(note === "" ? {} : { note }) };
 			});
 		}
 	});
@@ -767,11 +835,12 @@ export async function apply(ctx, config) {
 			"`computer_use_*` 工具操作的是用户此刻的真实桌面：截图覆盖整个屏幕，输入作用于前台窗口。它们不是浏览器工具；网页任务优先使用 browser-use。",
 			"",
 			"**必须遵守的工作流**",
-			"1. 先调用 `computer_use_screenshot` 观察，再决定任何操作；没有截图时输入调用会直接失败。",
-			"2. 每次只做一个动作，然后重新截图确认结果；布局、焦点或窗口位置变化后旧坐标立即失效。",
-			"3. 坐标直接用返回图片上的像素位置（图是多大就按多大算）；插件负责映射到真实屏幕，绝不要按显示器分辨率、DPI 或任何缩放系数换算。",
-			"4. 文本输入前先用截图确认焦点在目标输入框；`type_text` 发送字面文本，回车、Tab、Esc 等控制键用 `computer_use_press_key`。",
-			"5. 拖拽至少两个点；滚动 120 约为一格。",
+			"1. 先调用 `computer_use_screenshot` 观察，再决定任何操作；没有截图时指针调用会直接失败。",
+			"2. **坐标与截图编号绑定**：截图会返回 `screenshot_id`（形如 `s3`），`computer_use_click` / `move` / `drag` / `scroll` 都必须原样带上它。编号不匹配会被拒绝；换了截图就用新图上的坐标重新定位，绝不能把旧图上的坐标搬到新图上。`type_text` / `paste` / `press_key` 与坐标无关，不需要编号。",
+			"3. 每次只做一个动作；同一张截图内可以连续执行一组相关动作（批量执行更省时间），但布局、焦点或窗口位置改变后必须重新截图。",
+			"4. 坐标直接用返回图片上的像素位置（图是多大就按多大算）；插件负责映射到真实屏幕，绝不要按显示器分辨率、DPI 或任何缩放系数换算。显示器布局在截图后被改动时插件会检测到并拒绝操作，此时重新截图即可。",
+			"5. 文本输入前先用截图确认焦点在目标输入框；`type_text` 发送字面文本，回车、Tab、Esc 等控制键用 `computer_use_press_key`。",
+			"6. 拖拽至少两个点，整条路径必须来自同一张截图；滚动 120 约为一格。",
 			"",
 			"**小目标（宽或高小于约 40 像素的按钮、图标）操作流程**",
 			"视觉估点误差通常在数像素到十余像素之间，比这更小的目标不要指望一次点中。按下面的顺序选路：",

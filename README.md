@@ -73,13 +73,13 @@ npm run verify
 
 | 工具名 | 用途 | 说明 |
 |---|---|---|
-| `computer_use_screenshot` | 截取全屏 | 按 `captureWidth` 缩放并建立截图坐标到真实屏幕的映射 |
-| `computer_use_click` | 鼠标点击 | 支持左/右/中键与 1~3 次点击 |
-| `computer_use_move` | 移动鼠标 | 悬停或拖拽前定位 |
-| `computer_use_drag` | 鼠标拖拽 | 沿至少两个坐标点按住左键拖动 |
-| `computer_use_scroll` | 滚轮滚动 | 指定坐标处垂直或水平滚动 |
-| `computer_use_type_text` | 逐字输入 | 向当前焦点输入文本（支持中文） |
-| `computer_use_paste` | 剪贴板粘贴 | 写入剪贴板并粘贴长文本 |
+| `computer_use_screenshot` | 截取全屏 | 按 `captureWidth` 缩放，返回截图编号 `screenshot_id` |
+| `computer_use_click` | 鼠标点击 | 支持左/右/中键与 1~3 次点击，必须带 `screenshot_id` |
+| `computer_use_move` | 移动鼠标 | 悬停或拖拽前定位，必须带 `screenshot_id` |
+| `computer_use_drag` | 鼠标拖拽 | 沿至少两个坐标点按住左键拖动，整条路径共用同一张截图 |
+| `computer_use_scroll` | 滚轮滚动 | 指定坐标处垂直或水平滚动，必须带 `screenshot_id` |
+| `computer_use_type_text` | 逐字输入 | 向当前焦点输入文本（支持中文），与坐标无关 |
+| `computer_use_paste` | 剪贴板粘贴 | 写入剪贴板并粘贴长文本，与坐标无关 |
 | `computer_use_press_key` | 按键与组合键 | X keysym 名称，禁止 Windows/Meta 键 |
 
 ## 配置
@@ -123,11 +123,19 @@ Codex 本身已有状态提示与光标，但其实现与素材未公开，因�
 
 放开的同时保留硬性边界：密码管理器、安全软件、登录与锁屏界面、UAC 提权对话框以及 Agent 自身的界面一律拒绝，Windows/Meta 键同样禁用。
 
-### 三、坐标：新增换算层，模型无需关心缩放
+### 三、坐标：坐标域凭证，模型无需关心缩放，也无法误用旧坐标
 
 模型接收的截图缩放到固定宽度，按该图像素坐标提交操作；插件将其换算为屏幕实际像素后执行。
 
-模型因此只需处理一套坐标系，缩放比例与 DPI 由插件承担，更换显示器或调整分辨率也不会产生偏移。
+每次截图都会生成一张**坐标域凭证**，编号形如 `s3`，随截图一起返回。四个指针工具必须原样带上该编号，插件据此做三层校验：
+
+| 层 | 校验 | 作用 |
+|---|---|---|
+| 身份 | 编号必须是最近一次截图的编号 | 杜绝「用旧图的坐标配新图的尺寸」——这是最容易发生、也最难察觉的一类错位 |
+| 几何 | 比对截图时的显示器拓扑（虚拟桌面原点与尺寸、每块屏的位置与缩放） | 改分辨率、改缩放、插拔显示器之后，坐标系整体位移，旧坐标必然失效；此时直接拒绝，而不是让点击落到偏移的位置 |
+| 新鲜度 | 统计该截图之后执行过的动作数 | 属于提示而非阻断：同一张截图内批量执行是允许的，但决策前应当重新观察 |
+
+换算本身也从等比缩放升级为仿射变换 `屏幕坐标 = 原点 + 图像坐标 × 缩放`。虚拟桌面的原点并不总是 `(0, 0)`——副屏摆在主屏左侧或上方时它就是负值，这是 Win32 明确规定、所有程序都必须支持的情形。把原点显式建模之后，多屏拼接出的截图同样能精确换算。
 
 ### 四、精度：把单次失误的代价降到最低
 
@@ -142,15 +150,22 @@ Codex 本身已有状态提示与光标，但其实现与素材未公开，因�
 ## 开发
 
 ```text
-index.js                  插件主入口：工具注册、运行时发现、坐标映射、前景守卫、覆盖层调度
+index.js                  插件主入口：工具注册、运行时发现、坐标域校验、前景守卫、覆盖层调度
+lib/coords.js             坐标换算与拓扑比对（纯函数，不依赖 Win32）
+lib/probe.js              落点窗口探测与显示器拓扑采集（一次 PowerShell 调用完成两件事）
 overlay.ps1               WinForms 状态覆盖层（压暗 / 状态条 / 行动日志 / 碎片光标）
 resize.ps1                截图缩放与边缘标尺渲染
 cordis.patch.yml          Cordis 插件配置模板
+test/coords.test.mjs      七种显示器布局的坐标换算与拓扑比对单测
+test/probe.test.mjs       真实系统调用：拓扑读取与落点探测
 docs/DETAIL.md            实现细节、渲染参数与已解决的问题记录
+docs/plan-screenshot-id.md 坐标域凭证功能计划稿
 docs/overlay-preview.svg  覆盖层布局示意图
 tools/check-ps.ps1        PowerShell 语法与编码（BOM / ASCII）检查
 tools/verify.ps1          光标替换三态人工验收脚本
 ```
+
+坐标数学单独成模块是有意为之：它是最容易出错、又最难靠真机试错定位的一环。抽成纯函数之后，副屏居左、居上、三屏横排、混合缩放等七种布局都能在纯 Node 环境里断言，不需要真的插一排显示器。
 
 `overlay.ps1` 中的 `GemCursor` 为同步生成的嵌入块（带 `GENERATED BLOCK` 标记）。详细实现与踩坑记录见 [docs/DETAIL.md](docs/DETAIL.md)，版本变更见 [CHANGELOG.md](CHANGELOG.md)。
 

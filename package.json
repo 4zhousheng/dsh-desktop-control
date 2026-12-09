@@ -1,6 +1,6 @@
 {
   "name": "dsh-desktop-control",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "description": "Windows desktop control for DeepSeek Harness: full-screen capture, coordinate clicks, drags, scrolling, typing and key chords, with an on-screen activity overlay.",
   "license": "MIT",
   "author": "zhousheng",
@@ -41,6 +41,7 @@
   },
   "files": [
     "index.js",
+    "lib",
     "overlay.ps1",
     "resize.ps1",
     "cordis.patch.yml",
@@ -53,9 +54,11 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "check:js": "node --check index.js",
+    "test": "node --test test/coords.test.mjs test/probe.test.mjs",
+    "test:unit": "node --test test/coords.test.mjs",
+    "check:js": "node --check index.js && node --check lib/coords.js && node --check lib/probe.js",
     "check:ps": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-ps.ps1",
-    "check": "npm run check:js && npm run check:ps",
+    "check": "npm run check:js && npm run test:unit && npm run check:ps",
     "verify": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1"
   },
   "dsh": {

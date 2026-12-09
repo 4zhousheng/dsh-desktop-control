@@ -4,6 +4,33 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-09
+
+### Added
+
+- **坐标域凭证（`screenshot_id`）**：每次截图生成一张不可变凭证并随图返回编号；
+  `click` / `move` / `drag` / `scroll` 必须原样携带，编号不匹配即拒绝，
+  杜绝「用旧图的坐标配新图的尺寸」这类难以察觉的错位。
+- **显示器拓扑校验**：输入前比对虚拟桌面原点与尺寸、每块屏的位置与缩放。
+  分辨率、缩放或显示器布局在截图之后发生变化时直接拒绝，而不是让点击落到偏移位置。
+- **坐标域新鲜度提示**：同一张截图内批量执行后，结果附带「已执行 N 个动作」的提示；
+  这是提示而非阻断，批量执行仍然允许。
+- `lib/coords.js`：坐标换算与拓扑比对抽为纯函数，附带七种显示器布局的单测。
+- `lib/probe.js`：落点窗口探测与拓扑采集合并为一次 PowerShell 调用，不新增进程开销。
+
+### Changed
+
+- 坐标换算由等比缩放升级为仿射变换 `屏幕坐标 = 原点 + 图像坐标 × 缩放`；钳制区间改为
+  截图实际覆盖的屏幕矩形，不再假设原点为 `(0, 0)`。副屏位于主屏左侧或上方
+  （虚拟桌面原点为负）时不再产生偏移。
+- 指针工具新增必填参数 `screenshot_id`，属于行为不兼容变更，版本号升至 `0.4.0`。
+
+### Fixed
+
+- 守卫探针的 DPI 感知由系统级升级为 `PER_MONITOR_AWARE_V2`。此前在混合缩放的多屏
+  环境下，`WindowFromPoint` 可能被系统按缩放比虚拟化而落到错误的窗口上，
+  进而使黑名单守卫失效——这是安全缺陷，不只是坐标问题。
+
 ## [Unreleased]
 
 ### Added
