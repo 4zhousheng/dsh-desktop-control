@@ -1,12 +1,29 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { normalizeTopology } from "../lib/coords.js";
-import { probeDesktop, readTopology } from "../lib/probe.js";
+import { probeDesktop, probeScript, readTopology } from "../lib/probe.js";
 
 /**
  * 这两条是真实系统调用，不是模拟：要验证的正是「Add-Type 能编译、DPI 声明能生效、
  * 枚举到的拓扑能被规范化」这一整条链。跑得慢几十毫秒，但它挡住的是整条坐标链路的地基。
  */
+
+test("落点探测不退回前台窗口", () => {
+	// 声明里必然出现一次 GetForegroundWindow；指针脚本里如果出现第二次，说明又退回了
+	// 前台窗口，会把「点在桌面空白处」误判成「点在当前前台的程序」。
+	const pointerScript = probeScript({ x: 10, y: 10 });
+	assert.equal(
+		(pointerScript.match(/GetForegroundWindow/g) ?? []).length,
+		1,
+		"指针探测脚本不得再退回前台窗口"
+	);
+	const foregroundScript = probeScript(undefined);
+	assert.equal(
+		(foregroundScript.match(/GetForegroundWindow/g) ?? []).length,
+		2,
+		"不传坐标时仍应检查前台窗口"
+	);
+});
 
 test("读取显示器拓扑", { skip: process.platform !== "win32" }, async () => {
 	const topology = await readTopology();

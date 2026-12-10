@@ -4,6 +4,22 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-10
+
+### Fixed
+
+- 落点探测不再退回前台窗口。此前当 `WindowFromPoint` 没有返回窗口时会改用
+  `GetForegroundWindow`，于是「点在桌面空白处」被误判成「点在当前前台的那个程序」；
+  前台恰好是 Agent 自身界面时，一次完全无害的桌面点击也会被拒绝。误判比不做判断更有害。
+
+### Changed
+
+- 纯悬停放行：`computer_use_move` 只移动指针、不产生点击与输入，因此允许经过
+  DeepSeek Harness / Codex / ChatGPT 的窗口。点击、拖拽、滚动与文本输入仍然一律拒绝——
+  Agent 不得操作自己的审批界面与输入框。
+- 拒绝文案改为指明具体原因：目标坐标落在哪个窗口内、命中了哪条规则、以及
+  `computer_use_move` 不受此限制。
+
 ## [0.4.0] - 2026-12-09
 
 ### Added

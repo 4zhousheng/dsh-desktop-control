@@ -1,6 +1,6 @@
 {
   "name": "dsh-desktop-control",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Windows desktop control for DeepSeek Harness: full-screen capture, coordinate clicks, drags, scrolling, typing and key chords, with an on-screen activity overlay.",
   "license": "MIT",
   "author": "zhousheng",
