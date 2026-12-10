@@ -4,6 +4,21 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] - 2026-12-10
+
+### Fixed
+
+- **按 Esc 之后再也截不了图。** 用户按物理 Esc 会终止原生辅助进程，客户端随即进入
+  单向终态：内部把「会话已启动」标记永远留在 true 上，此后每次调用都在派生子进程
+  之前直接抛 `Windows desktop session ended`。旧版的重置判断没有覆盖这条文案，
+  于是一个报废的客户端一直挂在缓存里，**直到插件重新加载为止都无法恢复**。
+  现在终态错误一律丢弃客户端；截图这类只读操作会自动重建连接并重拍一次，
+  结果里注明「已自动重建连接」。输入操作绝不自动重试——重试一次点击就是点两次。
+
+### Changed
+
+- 引擎错误分类抽到 `lib/errors.js`，纯字符串逻辑，可脱离桌面环境断言。
+
 ## [0.4.1] - 2026-12-10
 
 ### Fixed

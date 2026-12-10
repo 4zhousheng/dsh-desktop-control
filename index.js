@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { diffTopology, inferOrigin, makeShotId, mapPoint, validateShotId } from "./lib/coords.js";
+import { describeError, isTerminalClientError, RECOVERY_NOTE } from "./lib/errors.js";
 import { probeDesktop, readTopology } from "./lib/probe.js";
 
 /**
@@ -95,16 +96,11 @@ function exists(target) {
 	);
 }
 
-function describeError(error) {
-	const message = error instanceof Error ? error.message : String(error);
-	if (/helper exited|closed before response|session is closed|no longer active/i.test(message)) {
-		return `${message}（原生辅助程序已退出，插件已重置连接；请重新截图后再试）`;
-	}
-	if (/timed out/i.test(message)) {
-		return `${message}（桌面操作超时，请先重新截图确认状态）`;
-	}
-	return message;
-}
+/**
+ * 引擎错误分类放在 lib/errors.js：
+ * 它决定「要不要丢掉客户端」，判错一次整个插件就会永久变哑，必须能单独断言。
+ */
+
 
 /** 解析 Codex 的 cua_node 运行时目录：显式配置 → 环境变量 → 自动发现最新版本。 */
 async function resolveRuntimeRoot(config) {
@@ -384,21 +380,42 @@ export async function apply(ctx, config) {
 		}
 	}
 
-	function serialize(operation) {
+	/**
+	 * 串行执行一次桌面操作，并处理「客户端已报废」这种终态。
+	 *
+	 * `retryOnReset` 只给截图用：截图是只读操作，连接断了重建一次再拍是安全的，
+	 * 用户按 Esc 之后也不必再等一轮往返。输入操作绝不自动重试——重试一次点击
+	 * 就是点两次，那是比失败更坏的结果。
+	 */
+	function serialize(operation, options = {}) {
 		const running = queue.then(async () => {
-			if (disposed) throw new Error("Computer Use 插件已停用");
-			if (clientPromise === undefined) {
-				clientPromise = createClient(settings).catch((error) => {
-					clientPromise = undefined;
-					throw new Error(`Computer Use 启动失败：${describeError(error)}`);
-				});
-			}
-			const client = await clientPromise;
-			try {
+			const attempt = async () => {
+				if (disposed) throw new Error("Computer Use 插件已停用");
+				if (clientPromise === undefined) {
+					clientPromise = createClient(settings).catch((error) => {
+						clientPromise = undefined;
+						throw new Error(`Computer Use 启动失败：${describeError(error)}`);
+					});
+				}
+				const client = await clientPromise;
 				return await operation(client);
+			};
+			try {
+				return await attempt();
 			} catch (error) {
-				if (/helper exited|closed before response|session is closed|no longer active/i.test(String(error?.message ?? error))) resetClient();
-				throw new Error(describeError(error));
+				if (!isTerminalClientError(error)) throw new Error(describeError(error));
+				// 终态错误：旧客户端已经不可能恢复，先丢掉，避免它一直挂在 clientPromise 上。
+				resetClient();
+				if (options.retryOnReset !== true || disposed) throw new Error(describeError(error));
+				// 只读操作才自动重试：重建一次连接再拍，用户按 Esc 之后不必再等一轮往返。
+				try {
+					const value = await attempt();
+					if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
+					return { ...value, note: joinNote(value.note, RECOVERY_NOTE) };
+				} catch (retryError) {
+					if (isTerminalClientError(retryError)) resetClient();
+					throw new Error(describeError(retryError));
+				}
 			}
 		});
 		queue = running.then(
@@ -609,7 +626,7 @@ export async function apply(ctx, config) {
 					screenshotId: currentShot.id,
 					...(exec?.signal?.aborted === true ? { note: "截图请求已取消；画面可能不代表当前桌面" } : {})
 				};
-			});
+			}, { retryOnReset: true });
 		}
 	});
 

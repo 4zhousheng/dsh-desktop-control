@@ -152,11 +152,13 @@ Codex 本身已有状态提示与光标，但其实现与素材未公开，因�
 ```text
 index.js                  插件主入口：工具注册、运行时发现、坐标域校验、前景守卫、覆盖层调度
 lib/coords.js             坐标换算与拓扑比对（纯函数，不依赖 Win32）
+lib/errors.js             引擎错误分类：哪些错误意味着客户端已报废、必须重建
 lib/probe.js              落点窗口探测与显示器拓扑采集（一次 PowerShell 调用完成两件事）
 overlay.ps1               WinForms 状态覆盖层（压暗 / 状态条 / 行动日志 / 碎片光标）
 resize.ps1                截图缩放与边缘标尺渲染
 cordis.patch.yml          Cordis 插件配置模板
 test/coords.test.mjs      七种显示器布局的坐标换算与拓扑比对单测
+test/errors.test.mjs      终态错误识别与报错文案
 test/probe.test.mjs       真实系统调用：拓扑读取与落点探测
 docs/DETAIL.md            实现细节、渲染参数与已解决的问题记录
 docs/plan-screenshot-id.md 坐标域凭证功能计划稿

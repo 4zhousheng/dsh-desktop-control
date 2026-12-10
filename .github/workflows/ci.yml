@@ -20,10 +20,11 @@ jobs:
         run: |
           node --check index.js
           node --check lib/coords.js
+          node --check lib/errors.js
           node --check lib/probe.js
 
       - name: Coordinate unit tests
-        run: node --test test/coords.test.mjs
+        run: node --test test/coords.test.mjs test/errors.test.mjs
 
       - name: Plugin metadata
         shell: pwsh
